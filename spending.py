@@ -2,6 +2,7 @@
 
 import csv
 import sys
+from decimal import Decimal
 
 # Each category and the keywords that belong to it.
 # Categories are checked from top to bottom, and the first match wins.
@@ -32,12 +33,38 @@ def read_transactions(path):
         return list(csv.DictReader(f))
 
 
+def category_totals(transactions):
+    """Add up the spending in each category. Income (positive amounts) is skipped.
+
+    Totals are returned as positive numbers, e.g. Decimal("12.50") for £12.50 spent.
+    """
+    totals = {}
+    for row in transactions:
+        amount = Decimal(row["Amount"])
+        if amount >= 0:
+            continue  # income, not spending
+        category = categorise(row["Description"])
+        totals[category] = totals.get(category, Decimal("0")) + -amount
+    return totals
+
+
+def format_totals(totals):
+    """Turn the totals into lines of text, biggest first, e.g. "Bills  £269.00"."""
+    width = max(len(name) for name in totals) + 2
+    biggest_first = sorted(totals.items(), key=lambda item: item[1], reverse=True)
+    return [f"{name:<{width}}£{amount:,.2f}" for name, amount in biggest_first]
+
+
 def main():
     if len(sys.argv) != 2:
         print("Usage: python spending.py <file.csv>")
         sys.exit(1)
     transactions = read_transactions(sys.argv[1])
     print(f"Number of transactions: {len(transactions)}")
+    print()
+    print("Spending by category:")
+    for line in format_totals(category_totals(transactions)):
+        print(line)
 
 
 if __name__ == "__main__":

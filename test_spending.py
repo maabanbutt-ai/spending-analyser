@@ -1,6 +1,12 @@
 import unittest
+from decimal import Decimal
 
-from spending import categorise, read_transactions
+from spending import categorise, category_totals, format_totals, read_transactions
+
+
+def make_row(description, amount):
+    """Build one transaction the same way read_transactions does."""
+    return {"Date": "01/10/2026", "Description": description, "Amount": amount}
 
 
 class ReadTransactionsTest(unittest.TestCase):
@@ -46,6 +52,64 @@ class CategoriseTest(unittest.TestCase):
             if row["Amount"].startswith("-"):
                 with self.subTest(description=row["Description"]):
                     self.assertNotEqual(categorise(row["Description"]), "Other")
+
+
+class CategoryTotalsTest(unittest.TestCase):
+    def test_adds_up_spending_per_category(self):
+        rows = [
+            make_row("TESCO STORES", "-10.00"),
+            make_row("COSTA COFFEE", "-2.50"),
+            make_row("UBER TRIP", "-7.25"),
+        ]
+        self.assertEqual(
+            category_totals(rows),
+            {"Food & Drink": Decimal("12.50"), "Transport": Decimal("7.25")},
+        )
+
+    def test_income_is_ignored(self):
+        rows = [
+            make_row("SALARY NORTHWIND LTD", "2350.00"),
+            make_row("TESCO STORES", "-10.00"),
+        ]
+        self.assertEqual(category_totals(rows), {"Food & Drink": Decimal("10.00")})
+
+    def test_money_adds_up_exactly(self):
+        # With ordinary decimals (floats), 0.10 + 0.20 gives 0.30000000000000004.
+        rows = [make_row("TESCO", "-0.10"), make_row("TESCO", "-0.20")]
+        self.assertEqual(category_totals(rows)["Food & Drink"], Decimal("0.30"))
+
+    def test_sample_file_totals(self):
+        totals = category_totals(read_transactions("sample_transactions.csv"))
+        self.assertEqual(
+            totals,
+            {
+                "Shopping": Decimal("749.11"),
+                "Food & Drink": Decimal("628.66"),
+                "Transport": Decimal("463.05"),
+                "Bills": Decimal("269.00"),
+                "Entertainment": Decimal("45.96"),
+            },
+        )
+
+
+class FormatTotalsTest(unittest.TestCase):
+    def test_biggest_first_in_pounds(self):
+        totals = {
+            "Bills": Decimal("269.00"),
+            "Shopping": Decimal("749.11"),
+            "Entertainment": Decimal("45.96"),
+        }
+        self.assertEqual(
+            format_totals(totals),
+            [
+                "Shopping       £749.11",
+                "Bills          £269.00",
+                "Entertainment  £45.96",
+            ],
+        )
+
+    def test_thousands_get_a_comma(self):
+        self.assertEqual(format_totals({"Bills": Decimal("1234.5")}), ["Bills  £1,234.50"])
 
 
 if __name__ == "__main__":
