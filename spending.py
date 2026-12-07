@@ -73,22 +73,74 @@ def find_unusual(transactions):
     return flagged
 
 
+def money_column(amounts):
+    """Turn amounts into text like "£  45.96", padded so the £ signs and the
+    decimal points all line up when printed one under another."""
+    numbers = [f"{amount:,.2f}" for amount in amounts]
+    width = max(len(number) for number in numbers)
+    return [f"£{number:>{width}}" for number in numbers]
+
+
+def make_table(headings, columns, money_columns):
+    """Lay out columns of text as a table with a heading row and a dashed line.
+
+    `columns` is a list of columns, each a list of cells (top to bottom).
+    Columns whose position is in `money_columns` are lined up on the right;
+    the rest are lined up on the left.
+    """
+    widths = [
+        max(len(heading), *(len(cell) for cell in column))
+        for heading, column in zip(headings, columns)
+    ]
+
+    def line(cells):
+        parts = []
+        for position, (cell, width) in enumerate(zip(cells, widths)):
+            if position in money_columns:
+                parts.append(cell.rjust(width))
+            else:
+                parts.append(cell.ljust(width))
+        return "  ".join(parts).rstrip()
+
+    rows = [line(cells) for cells in zip(*columns)]
+    dashes = "  ".join("-" * width for width in widths)
+    return [line(headings), dashes] + rows
+
+
 def format_unusual(flagged):
-    """Turn flagged payments into lines of text."""
+    """Turn flagged payments into a table of lines, or "None found."."""
     if not flagged:
         return ["None found."]
-    return [
-        f"{row['Date']}  {row['Description']}  £{-Decimal(row['Amount']):,.2f}"
-        f"  ({category} average £{average:,.2f})"
-        for row, category, average in flagged
-    ]
+    return make_table(
+        ["Date", "Description", "Amount", "Category", "Category average"],
+        [
+            [row["Date"] for row, _, _ in flagged],
+            [row["Description"] for row, _, _ in flagged],
+            money_column([-Decimal(row["Amount"]) for row, _, _ in flagged]),
+            [category for _, category, _ in flagged],
+            money_column([average for _, _, average in flagged]),
+        ],
+        money_columns={2, 4},
+    )
 
 
 def format_totals(totals):
-    """Turn the totals into lines of text, biggest first, e.g. "Bills  £269.00"."""
-    width = max(len(name) for name in totals) + 2
+    """Turn the totals into a table of lines, biggest first."""
     biggest_first = sorted(totals.items(), key=lambda item: item[1], reverse=True)
-    return [f"{name:<{width}}£{amount:,.2f}" for name, amount in biggest_first]
+    return make_table(
+        ["Category", "Amount"],
+        [
+            [name for name, _ in biggest_first],
+            money_column([amount for _, amount in biggest_first]),
+        ],
+        money_columns={1},
+    )
+
+
+def print_heading(text):
+    """Print a heading with a line of "=" underneath it."""
+    print(text)
+    print("=" * len(text))
 
 
 def main():
@@ -98,11 +150,13 @@ def main():
     transactions = read_transactions(sys.argv[1])
     print(f"Number of transactions: {len(transactions)}")
     print()
-    print("Spending by category:")
+    print_heading("Spending by category")
     for line in format_totals(category_totals(transactions)):
         print(line)
     print()
-    print("Unusual payments (more than 3x their category average):")
+    print_heading("Unusual payments")
+    print("Payments more than 3x the average for their category:")
+    print()
     for line in format_unusual(find_unusual(transactions)):
         print(line)
 

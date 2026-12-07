@@ -109,14 +109,19 @@ class FormatTotalsTest(unittest.TestCase):
         self.assertEqual(
             format_totals(totals),
             [
+                "Category        Amount",
+                "-------------  -------",
                 "Shopping       £749.11",
                 "Bills          £269.00",
-                "Entertainment  £45.96",
+                "Entertainment  £ 45.96",
             ],
         )
 
     def test_thousands_get_a_comma(self):
-        self.assertEqual(format_totals({"Bills": Decimal("1234.5")}), ["Bills  £1,234.50"])
+        self.assertEqual(
+            format_totals({"Bills": Decimal("1234.5")}),
+            ["Category     Amount", "--------  ---------", "Bills     £1,234.50"],
+        )
 
 
 class FindUnusualTest(unittest.TestCase):
@@ -168,7 +173,11 @@ class FormatUnusualTest(unittest.TestCase):
         flagged = [(row, "Shopping", Decimal("749.11") / 6)]
         self.assertEqual(
             format_unusual(flagged),
-            ["21/10/2026  CURRYS PC WORLD  £649.00  (Shopping average £124.85)"],
+            [
+                "Date        Description       Amount  Category  Category average",
+                "----------  ---------------  -------  --------  ----------------",
+                "21/10/2026  CURRYS PC WORLD  £649.00  Shopping           £124.85",
+            ],
         )
 
     def test_nothing_flagged(self):
