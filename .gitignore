@@ -1,0 +1,6 @@
+# Real bank data must never be committed
+real_*
+
+# Python cache
+__pycache__/
+*.pyc
