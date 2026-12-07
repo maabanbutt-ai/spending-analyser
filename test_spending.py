@@ -1,7 +1,14 @@
 import unittest
 from decimal import Decimal
 
-from spending import categorise, category_totals, format_totals, read_transactions
+from spending import (
+    categorise,
+    category_totals,
+    find_unusual,
+    format_totals,
+    format_unusual,
+    read_transactions,
+)
 
 
 def make_row(description, amount):
@@ -110,6 +117,62 @@ class FormatTotalsTest(unittest.TestCase):
 
     def test_thousands_get_a_comma(self):
         self.assertEqual(format_totals({"Bills": Decimal("1234.5")}), ["Bills  £1,234.50"])
+
+
+class FindUnusualTest(unittest.TestCase):
+    def six_small_coffees(self):
+        return [make_row("COSTA COFFEE", "-1.00") for _ in range(6)]
+
+    def test_big_payment_is_flagged(self):
+        big = make_row("WAGAMAMA", "-50.00")
+        flagged = find_unusual(self.six_small_coffees() + [big])
+        self.assertEqual(len(flagged), 1)
+        row, category, average = flagged[0]
+        self.assertEqual(row, big)
+        self.assertEqual(category, "Food & Drink")
+        self.assertEqual(average, Decimal("8.00"))  # (6 x £1 + £50) / 7
+
+    def test_exactly_three_times_is_not_flagged(self):
+        # Average is (6 x £1 + £4.50) / 7 = £1.50, and 3 x £1.50 = £4.50 exactly.
+        rows = self.six_small_coffees() + [make_row("COSTA COFFEE", "-4.50")]
+        self.assertEqual(find_unusual(rows), [])
+
+    def test_just_over_three_times_is_flagged(self):
+        rows = self.six_small_coffees() + [make_row("COSTA COFFEE", "-4.51")]
+        self.assertEqual(len(find_unusual(rows)), 1)
+
+    def test_categories_are_compared_separately(self):
+        # £50 is huge for Food & Drink, but normal for Bills, so only the coffees count.
+        rows = self.six_small_coffees() + [
+            make_row("OCTOPUS ENERGY DD", "-50.00"),
+            make_row("OCTOPUS ENERGY DD", "-50.00"),
+        ]
+        self.assertEqual(find_unusual(rows), [])
+
+    def test_income_is_never_flagged(self):
+        rows = self.six_small_coffees() + [make_row("SALARY NORTHWIND LTD", "2350.00")]
+        self.assertEqual(find_unusual(rows), [])
+
+    def test_sample_file_flags_exactly_two(self):
+        flagged = find_unusual(read_transactions("sample_transactions.csv"))
+        found = [(row["Description"], row["Amount"]) for row, _, _ in flagged]
+        self.assertEqual(
+            found,
+            [("CURRYS PC WORLD", "-649.00"), ("TRAINLINE", "-312.40")],
+        )
+
+
+class FormatUnusualTest(unittest.TestCase):
+    def test_line_shows_date_shop_amount_and_average(self):
+        row = {"Date": "21/10/2026", "Description": "CURRYS PC WORLD", "Amount": "-649.00"}
+        flagged = [(row, "Shopping", Decimal("749.11") / 6)]
+        self.assertEqual(
+            format_unusual(flagged),
+            ["21/10/2026  CURRYS PC WORLD  £649.00  (Shopping average £124.85)"],
+        )
+
+    def test_nothing_flagged(self):
+        self.assertEqual(format_unusual([]), ["None found."])
 
 
 if __name__ == "__main__":

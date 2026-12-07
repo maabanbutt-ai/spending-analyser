@@ -33,19 +33,55 @@ def read_transactions(path):
         return list(csv.DictReader(f))
 
 
-def category_totals(transactions):
-    """Add up the spending in each category. Income (positive amounts) is skipped.
+def spending(transactions):
+    """Give back (row, category, amount spent) for each payment, skipping income.
 
-    Totals are returned as positive numbers, e.g. Decimal("12.50") for £12.50 spent.
+    The amount is turned positive, e.g. Decimal("12.50") for £12.50 spent.
     """
-    totals = {}
+    result = []
     for row in transactions:
         amount = Decimal(row["Amount"])
-        if amount >= 0:
-            continue  # income, not spending
-        category = categorise(row["Description"])
-        totals[category] = totals.get(category, Decimal("0")) + -amount
+        if amount < 0:
+            result.append((row, categorise(row["Description"]), -amount))
+    return result
+
+
+def category_totals(transactions):
+    """Add up the spending in each category."""
+    totals = {}
+    for _, category, amount in spending(transactions):
+        totals[category] = totals.get(category, Decimal("0")) + amount
     return totals
+
+
+def find_unusual(transactions):
+    """Find payments more than 3 times the average payment in their category.
+
+    Gives back a list of (row, category, category average), in file order.
+    """
+    payments = spending(transactions)
+    totals = category_totals(transactions)
+    counts = {}
+    for _, category, _ in payments:
+        counts[category] = counts.get(category, 0) + 1
+
+    flagged = []
+    for row, category, amount in payments:
+        average = totals[category] / counts[category]
+        if amount > 3 * average:
+            flagged.append((row, category, average))
+    return flagged
+
+
+def format_unusual(flagged):
+    """Turn flagged payments into lines of text."""
+    if not flagged:
+        return ["None found."]
+    return [
+        f"{row['Date']}  {row['Description']}  £{-Decimal(row['Amount']):,.2f}"
+        f"  ({category} average £{average:,.2f})"
+        for row, category, average in flagged
+    ]
 
 
 def format_totals(totals):
@@ -64,6 +100,10 @@ def main():
     print()
     print("Spending by category:")
     for line in format_totals(category_totals(transactions)):
+        print(line)
+    print()
+    print("Unusual payments (more than 3x their category average):")
+    for line in format_unusual(find_unusual(transactions)):
         print(line)
 
 
